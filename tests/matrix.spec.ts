@@ -233,6 +233,82 @@ test("backup export, invalid import, confirmation, and restoration", async ({
   ).toBeVisible();
 });
 
+test("delete example tasks clears both spaces, preserves added tasks, and supports undo", async ({
+  page,
+}) => {
+  // Matching an example title must not make a user-created task an example.
+  await addTask(page, "Send the project proposal");
+  await addTask(page, "My work task", "Schedule", "Work");
+  await page
+    .getByRole("button", {
+      name: "Complete Book your annual checkup",
+      exact: true,
+    })
+    .click();
+
+  const savedTasks = () =>
+    page.evaluate(
+      () => JSON.parse(localStorage.getItem("quadra.tasks.v1")!).tasks,
+    );
+  const before = await savedTasks();
+  expect(before).toHaveLength(15);
+
+  await page.getByRole("button", { name: "Workspace settings" }).click();
+  await page.getByRole("button", { name: /Delete example tasks/ }).click();
+  await expect(page.getByRole("status")).toContainText(
+    "13 example tasks deleted.",
+  );
+  expect(
+    (await savedTasks()).map((task: { title: string }) => task.title),
+  ).toEqual(["Send the project proposal", "My work task"]);
+
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  expect(
+    (await savedTasks()).sort((a: { id: string }, b: { id: string }) =>
+      a.id.localeCompare(b.id),
+    ),
+  ).toEqual(
+    before.sort((a: { id: string }, b: { id: string }) =>
+      a.id.localeCompare(b.id),
+    ),
+  );
+
+  await page.getByRole("button", { name: "Workspace settings" }).click();
+  await page.getByRole("button", { name: /Delete example tasks/ }).click();
+  await page.reload();
+  await expect(
+    page.getByRole("button", { name: "My work task", exact: true }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Personal", exact: true }).click();
+  await expect(
+    page.getByRole("button", {
+      name: "Send the project proposal",
+      exact: true,
+    }),
+  ).toBeVisible();
+  expect(await savedTasks()).toHaveLength(2);
+  await page.getByRole("button", { name: "Workspace settings" }).click();
+  await expect(
+    page.getByRole("button", { name: /Delete example tasks/ }),
+  ).toBeDisabled();
+});
+
+test("deleting all examples leaves a new workspace empty after reloading", async ({
+  page,
+}) => {
+  await page.getByRole("button", { name: "Workspace settings" }).click();
+  await page.getByRole("button", { name: /Delete example tasks/ }).click();
+  await page.reload();
+  await expect(page.locator("article")).toHaveCount(0);
+  await page.getByRole("button", { name: "Personal", exact: true }).click();
+  await expect(page.locator("article")).toHaveCount(0);
+  expect(
+    await page.evaluate(
+      () => JSON.parse(localStorage.getItem("quadra.tasks.v1")!).tasks,
+    ),
+  ).toEqual([]);
+});
+
 test("mobile layout has no overflow and supports the move menu", async ({
   page,
 }) => {

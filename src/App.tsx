@@ -21,6 +21,8 @@ import {
   ListTodo,
   LockKeyhole,
   MoveRight,
+  PanelLeftClose,
+  PanelLeftOpen,
   Plus,
   Search,
   Settings2,
@@ -59,6 +61,43 @@ const viewLabels = {
   all: "All tasks",
   completed: "Completed",
 };
+
+function HeaderClock() {
+  const [now, setNow] = useState(() => new Date());
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(new Date()), 1000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  const date = now.toLocaleDateString(undefined, {
+    weekday: "long",
+    month: "long",
+    day: "numeric",
+  });
+  const timeOptions = { hour: "2-digit", minute: "2-digit" } as const;
+
+  return (
+    <div className="eyebrow header-clock">
+      <Sun size={15} aria-hidden="true" />
+      <span>{date}</span>
+      <time dateTime={now.toISOString()} aria-label="Local time">
+        {now.toLocaleTimeString(undefined, {
+          ...timeOptions,
+          timeZoneName: "short",
+        })}
+      </time>
+      <time
+        dateTime={now.toISOString()}
+        aria-label="UTC time"
+        title={now.toUTCString()}
+      >
+        {now.toLocaleTimeString(undefined, { ...timeOptions, timeZone: "UTC" })}{" "}
+        UTC
+      </time>
+    </div>
+  );
+}
 
 function Modal({
   title,
@@ -477,6 +516,7 @@ export default function App() {
   const [saveError, setSaveError] = useState(initial.error);
   const [space, setSpace] = useState<Space>("work");
   const [view, setView] = useState<View>("matrix");
+  const [sidebarExpanded, setSidebarExpanded] = useState(false);
   const [calendarDate, setCalendarDate] = useState(dateOffset);
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState("manual");
@@ -494,6 +534,7 @@ export default function App() {
   const scoped = tasks.filter((task) => task.space === space);
   const active = scoped.filter((task) => !task.completed);
   const completed = scoped.filter((task) => task.completed);
+  const exampleTasks = tasks.filter((task) => /^welcome-\d+$/.test(task.id));
   const progress = scoped.length
     ? Math.round((completed.length / scoped.length) * 100)
     : 0;
@@ -586,6 +627,25 @@ export default function App() {
     });
   }
 
+  function removeExamples() {
+    if (!exampleTasks.length) return;
+    const removedIds = new Set(exampleTasks.map((task) => task.id));
+    persist(tasks.filter((task) => !removedIds.has(task.id)));
+    setSettings(false);
+    setPendingImport(null);
+    setImportError("");
+    notify(
+      `${exampleTasks.length} example ${exampleTasks.length === 1 ? "task" : "tasks"} deleted.`,
+      () => {
+        const currentIds = new Set(tasksRef.current.map((task) => task.id));
+        persist([
+          ...tasksRef.current,
+          ...exampleTasks.filter((task) => !currentIds.has(task.id)),
+        ]);
+      },
+    );
+  }
+
   useEffect(() => {
     if (!toast) return;
     const timer = window.setTimeout(() => {
@@ -637,33 +697,51 @@ export default function App() {
     dragging,
     setDragging,
   };
-  const date = new Date().toLocaleDateString(undefined, {
-    weekday: "long",
-    month: "long",
-    day: "numeric",
-  });
 
   return (
-    <div className="app-shell">
-      <aside className="sidebar" aria-label="Main navigation">
-        <a
-          className="brand"
-          href="#"
-          onClick={(e) => {
-            e.preventDefault();
-            setView("matrix");
-            setQuery("");
-          }}
-          aria-label="Quadra home"
-        >
-          <span className="brand-symbol">
-            <i />
-            <i />
-            <i />
-            <i />
-          </span>
-          quadra<span className="brand-period">.</span>
-        </a>
+    <div className={`app-shell ${sidebarExpanded ? "sidebar-expanded" : ""}`}>
+      <aside
+        id="main-sidebar"
+        className={`sidebar ${sidebarExpanded ? "is-expanded" : ""}`}
+        aria-label="Main navigation"
+      >
+        <div className="sidebar-header">
+          <a
+            className="brand"
+            href="#"
+            onClick={(e) => {
+              e.preventDefault();
+              setView("matrix");
+              setQuery("");
+              setSidebarExpanded(true);
+            }}
+            aria-label="Quadra home"
+          >
+            <span className="brand-symbol">
+              <i />
+              <i />
+              <i />
+              <i />
+            </span>
+            <span className="brand-wordmark">
+              quadra<span className="brand-period">.</span>
+            </span>
+          </a>
+          <button
+            className="icon-button sidebar-toggle"
+            aria-label={sidebarExpanded ? "Collapse sidebar" : "Expand sidebar"}
+            aria-expanded={sidebarExpanded}
+            aria-controls="main-sidebar"
+            title={sidebarExpanded ? "Collapse sidebar" : "Expand sidebar"}
+            onClick={() => setSidebarExpanded((expanded) => !expanded)}
+          >
+            {sidebarExpanded ? (
+              <PanelLeftClose size={19} />
+            ) : (
+              <PanelLeftOpen size={19} />
+            )}
+          </button>
+        </div>
         <div className="sidebar-label">YOUR WORKSPACE</div>
         <nav>
           {(
@@ -680,7 +758,9 @@ export default function App() {
               onClick={() => {
                 setView(item.id);
                 setQuery("");
+                setSidebarExpanded(true);
               }}
+              title={viewLabels[item.id]}
               aria-label={`${viewLabels[item.id]} (${item.id === "completed" ? completed.length : item.id === "calendar" ? active.filter((task) => task.due).length : active.length})`}
               aria-current={view === item.id ? "page" : undefined}
             >
@@ -708,7 +788,15 @@ export default function App() {
           <span>A little intention goes a long way.</span>
         </div>
         <div className="sidebar-bottom">
-          <button className="privacy-nav" onClick={() => setSettings(true)}>
+          <button
+            className="privacy-nav"
+            aria-label="Private by design"
+            title="Private by design"
+            onClick={() => {
+              setSidebarExpanded(true);
+              setSettings(true);
+            }}
+          >
             <ShieldCheck size={17} />
             <span>
               Private by design<small>Just you and your browser.</small>
@@ -719,7 +807,11 @@ export default function App() {
             <button
               className="icon-button"
               aria-label="Help and shortcuts"
-              onClick={() => setHelp(true)}
+              title="Help and shortcuts"
+              onClick={() => {
+                setSidebarExpanded(true);
+                setHelp(true);
+              }}
             >
               <CircleHelp size={17} />
             </button>
@@ -729,10 +821,7 @@ export default function App() {
       <div className="main-shell">
         <header className="topbar">
           <div className="topbar-heading">
-            <div className="eyebrow">
-              <Sun size={15} />
-              {date}
-            </div>
+            <HeaderClock />
             <h1>
               {view === "matrix"
                 ? "Make time for what matters."
@@ -1228,6 +1317,21 @@ export default function App() {
                 <small>Bring your tasks to this browser.</small>
               </span>
               <ArrowRight size={16} />
+            </button>
+            <button
+              className="delete-examples"
+              onClick={removeExamples}
+              disabled={exampleTasks.length === 0}
+            >
+              <Trash2 size={20} />
+              <span>
+                <strong>Delete example tasks</strong>
+                <small>
+                  {exampleTasks.length
+                    ? `Remove ${exampleTasks.length} included tasks from Personal and Work. Tasks you added stay.`
+                    : "No example tasks left. Tasks you added stay."}
+                </small>
+              </span>
             </button>
           </div>
           <input
