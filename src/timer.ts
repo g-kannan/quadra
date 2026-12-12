@@ -59,6 +59,11 @@ export function formatTime(totalSeconds: number): string {
     : `${String(minutes).padStart(2, "0")}:${seconds}`;
 }
 
+export function formatStopwatch(milliseconds: number): string {
+  const hundredths = Math.floor(milliseconds / 10);
+  return `${formatTime(Math.floor(hundredths / 100))}.${String(hundredths % 100).padStart(2, "0")}`;
+}
+
 export function describeDuration(totalSeconds: number): string {
   const minutes = Math.floor(totalSeconds / 60);
   const seconds = totalSeconds % 60;
