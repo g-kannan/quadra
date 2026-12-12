@@ -4,6 +4,7 @@ import type { Page } from "@playwright/test";
 import {
   defaultTimer,
   describeDuration,
+  formatStopwatch,
   formatTime,
   nextDeadline,
   parseTimerSettings,
@@ -21,7 +22,9 @@ test.beforeEach(async ({ page }) => {
     };
   });
   await page.goto("/");
-  await page.getByRole("button", { name: "Timer", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Timer & stopwatch", exact: true })
+    .click();
 });
 
 const tones = (page: Page) =>
@@ -60,7 +63,9 @@ test("repeat keeps sounding while another page is open, until reset", async ({
   await expect
     .poll(async () => (await tones(page)).length)
     .toBeGreaterThanOrEqual(4);
-  await page.getByRole("button", { name: /^Timer \(.* left\)/ }).click();
+  await page
+    .getByRole("button", { name: /^Timer & stopwatch \(.* left\)/ })
+    .click();
   await expect(page.getByText(/\d+ alerts so far/)).toBeVisible();
   await page.getByRole("button", { name: "Reset" }).click();
   const count = (await tones(page)).length;
@@ -107,33 +112,121 @@ test("length is validated and tidied, and settings survive a reload", async ({
   await page.getByRole("button", { name: "Test sound" }).click();
   await expect.poll(() => tones(page)).toEqual(Array(3).fill("running"));
   await page.reload();
-  await page.getByRole("button", { name: "Timer", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Timer & stopwatch", exact: true })
+    .click();
   await expect(page.getByRole("timer")).toHaveText("01:30");
   await expect(page.getByLabel("Sound", { exact: true })).toHaveValue("bell");
   await expect(page.getByLabel("Volume")).toHaveValue("40");
 });
 
-test("timer is accessible and fits a narrow phone", async ({ page }) => {
-  for (const viewport of [
-    { width: 1440, height: 1000 },
-    { width: 320, height: 740 },
-  ]) {
-    await page.setViewportSize(viewport);
-    expect(
-      await page.evaluate(
-        () => document.documentElement.scrollWidth <= innerWidth,
-      ),
-    ).toBe(true);
-    const results = await new AxeBuilder({ page })
-      .withTags(["wcag2a", "wcag2aa", "wcag21aa"])
-      .analyze();
-    expect(results.violations).toEqual([]);
+test("stopwatch runs across pages, records laps, pauses, and resets", async ({
+  page,
+}) => {
+  await page.getByRole("button", { name: "Stopwatch", exact: true }).click();
+  const time = page.getByRole("timer");
+  await expect(time).toHaveText("00:00.00");
+  await page.getByRole("button", { name: "Start", exact: true }).click();
+  await expect(time).toHaveText(/^00:01/);
+  await page.getByRole("button", { name: "Lap", exact: true }).click();
+  await page.getByRole("button", { name: /^My matrix/ }).click();
+  await page.waitForTimeout(1000);
+  await page
+    .getByRole("button", { name: "Timer & stopwatch (stopwatch running)" })
+    .click();
+  // Still on the stopwatch, having counted the time spent elsewhere.
+  await expect(time).toHaveText(/^00:0[2-9]/);
+  await page.getByRole("button", { name: "Lap", exact: true }).click();
+  const rows = page.getByRole("region", { name: "Laps" }).locator("tbody tr");
+  await expect(rows).toHaveCount(2);
+  await expect(rows.first().locator("td").first()).toHaveText("2");
+  await page.getByRole("button", { name: "Pause", exact: true }).click();
+  const paused = await time.textContent();
+  await page.waitForTimeout(500);
+  await expect(time).toHaveText(paused!);
+  await page.getByRole("button", { name: "Resume", exact: true }).click();
+  await expect(time).not.toHaveText(paused!);
+  await page.getByRole("button", { name: "Pause", exact: true }).click();
+  await page.getByRole("button", { name: "Reset", exact: true }).click();
+  await expect(time).toHaveText("00:00.00");
+  await expect(rows).toHaveCount(0);
+});
+
+test("stopwatch digits hold still and times over an hour fit a phone", async ({
+  page,
+}) => {
+  await page.clock.install({ time: new Date("2026-10-21T12:00:00") });
+  await page.setViewportSize({ width: 320, height: 740 });
+  await page.getByRole("button", { name: "Stopwatch", exact: true }).click();
+  const time = page.getByRole("timer");
+  const width = () =>
+    time.evaluate((element) => {
+      const range = document.createRange();
+      range.selectNodeContents(element);
+      return Math.round(range.getBoundingClientRect().width);
+    });
+  const initial = await width();
+  await page.getByRole("button", { name: "Start", exact: true }).click();
+  await page.clock.runFor(11_110);
+  await expect(time).toHaveText(/^00:11/);
+  expect(await width()).toBe(initial);
+  await page.clock.fastForward("01:00:00");
+  await expect(time).toHaveText(/^1:00:/);
+  const panel = await time.evaluate((element) => element.clientWidth);
+  expect(await width()).toBeLessThanOrEqual(panel);
+  const region = page.getByRole("region", { name: "Stopwatch" });
+  expect(
+    await region.evaluate(
+      (element) => element.scrollWidth - element.clientWidth,
+    ),
+  ).toBeLessThanOrEqual(0);
+});
+
+test("timer still alerts while the stopwatch is open and running", async ({
+  page,
+}) => {
+  await setLength(page, "0", "1");
+  await page.getByRole("button", { name: "Start", exact: true }).click();
+  await page.getByRole("button", { name: "Stopwatch", exact: true }).click();
+  await page.getByRole("button", { name: "Start", exact: true }).click();
+  await expect(
+    page.getByText("Time’s up. Your 1 sec timer is done."),
+  ).toBeVisible();
+  await expect.poll(() => tones(page)).toEqual(Array(6).fill("running"));
+  await expect(page.getByText("Running", { exact: true })).toBeVisible();
+});
+
+test("timer and stopwatch are accessible and fit a narrow phone", async ({
+  page,
+}) => {
+  for (const clock of ["Timer", "Stopwatch"]) {
+    await page.getByRole("button", { name: clock, exact: true }).click();
+    if (clock === "Stopwatch") {
+      await page.getByRole("button", { name: "Start", exact: true }).click();
+      await page.getByRole("button", { name: "Lap", exact: true }).click();
+    }
+    for (const viewport of [
+      { width: 1440, height: 1000 },
+      { width: 320, height: 740 },
+    ]) {
+      await page.setViewportSize(viewport);
+      expect(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth <= innerWidth,
+        ),
+      ).toBe(true);
+      const results = await new AxeBuilder({ page })
+        .withTags(["wcag2a", "wcag2aa", "wcag21aa"])
+        .analyze();
+      expect(results.violations).toEqual([]);
+    }
   }
 });
 
 test("timer helpers format, recover bad settings, and skip missed intervals", () => {
   expect(formatTime(65)).toBe("01:05");
   expect(formatTime(86400)).toBe("24:00:00");
+  expect(formatStopwatch(61239)).toBe("01:01.23");
   expect(describeDuration(90)).toBe("1 min 30 sec");
   expect(nextDeadline(1000, 1000, 1000)).toBe(2000);
   expect(nextDeadline(1000, 1000, 5400)).toBe(6000);

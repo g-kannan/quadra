@@ -47,8 +47,11 @@ import {
 } from "./model";
 import type { Quadrant, Space, Task, View } from "./model";
 import CalendarView from "./CalendarView";
+import StopwatchView from "./StopwatchView";
 import TimerView from "./TimerView";
 import { formatTime } from "./timer";
+import { useElapsed, useStopwatch } from "./useStopwatch";
+import type { Stopwatch } from "./useStopwatch";
 import { useTimer } from "./useTimer";
 
 type Editor = { task?: Task; quadrant: Quadrant; due?: string };
@@ -64,8 +67,15 @@ const viewLabels = {
   calendar: "Calendar",
   all: "All tasks",
   completed: "Completed",
-  timer: "Timer",
+  timer: "Timer & stopwatch",
 };
+
+function StopwatchCount({ stopwatch }: { stopwatch: Stopwatch }) {
+  const elapsed = useElapsed(stopwatch, 250);
+  return (
+    <span className="nav-count">{formatTime(Math.floor(elapsed / 1000))}</span>
+  );
+}
 
 function HeaderClock() {
   const [now, setNow] = useState(() => new Date());
@@ -533,9 +543,11 @@ export default function App() {
   const [dropTarget, setDropTarget] = useState<Quadrant | null>(null);
   const [importError, setImportError] = useState("");
   const [pendingImport, setPendingImport] = useState<Task[] | null>(null);
+  const [clock, setClock] = useState<"timer" | "stopwatch">("timer");
+  const stopwatch = useStopwatch();
   const timer = useTimer((message) => {
-    // The Timer page shows this itself. Elsewhere, never replace an Undo.
-    if (view !== "timer")
+    // The timer shows this itself. Elsewhere, never replace an Undo.
+    if (view !== "timer" || clock !== "timer")
       setToast((current) => (current?.undo ? current : { message }));
   });
   const timerActive = timer.status === "running" || timer.status === "paused";
@@ -797,14 +809,18 @@ export default function App() {
             aria-label={
               timerActive
                 ? `${viewLabels.timer} (${formatTime(timer.remaining)} left)`
-                : viewLabels.timer
+                : stopwatch.running
+                  ? `${viewLabels.timer} (stopwatch running)`
+                  : viewLabels.timer
             }
             aria-current={view === "timer" ? "page" : undefined}
           >
             <TimerIcon size={18} />
             <span>{viewLabels.timer}</span>
-            {timerActive && (
+            {timerActive ? (
               <span className="nav-count">{formatTime(timer.remaining)}</span>
+            ) : (
+              stopwatch.started && <StopwatchCount stopwatch={stopwatch} />
             )}
           </button>
         </nav>
@@ -873,7 +889,7 @@ export default function App() {
                   : view === "all"
                     ? "Everything on your mind, with a place and a purpose."
                     : view === "timer"
-                      ? "Set a length, and Quadra will sound when it’s time."
+                      ? "Count down to a sound, or see how long something takes."
                       : "Every small step counts. Here’s what you’ve made room for."}
             </p>
           </div>
@@ -936,7 +952,29 @@ export default function App() {
             </div>
           )}
           {view === "timer" ? (
-            <TimerView timer={timer} />
+            <>
+              <div
+                className="space-switch clock-switch"
+                role="group"
+                aria-label="Choose timer or stopwatch"
+              >
+                {(["timer", "stopwatch"] as const).map((option) => (
+                  <button
+                    key={option}
+                    className={clock === option ? "selected" : ""}
+                    aria-pressed={clock === option}
+                    onClick={() => setClock(option)}
+                  >
+                    {option === "timer" ? "Timer" : "Stopwatch"}
+                  </button>
+                ))}
+              </div>
+              {clock === "timer" ? (
+                <TimerView timer={timer} />
+              ) : (
+                <StopwatchView stopwatch={stopwatch} />
+              )}
+            </>
           ) : (
             <>
               <section className="summary-bar" aria-label="Workspace summary">

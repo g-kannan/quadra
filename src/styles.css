@@ -2892,6 +2892,48 @@ h1 {
   grid-template-columns: minmax(0, 1fr) 340px;
   gap: 16px;
 }
+.clock-switch {
+  width: fit-content;
+  margin-bottom: 16px;
+}
+.stopwatch-status {
+  margin-top: 20px;
+}
+.stopwatch-laps h2 {
+  font-size: 14px;
+  font-weight: 600;
+  color: #3d4b40;
+}
+.lap-scroll {
+  max-height: 320px;
+  overflow-y: auto;
+  margin-top: 12px;
+}
+.lap-scroll:focus-visible {
+  outline: 3px solid #547f6f;
+  outline-offset: 3px;
+}
+.stopwatch-laps table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.stopwatch-laps th,
+.stopwatch-laps td {
+  padding: 9px 4px;
+  text-align: right;
+  border-bottom: 1px solid #e9ecea;
+}
+.stopwatch-laps th {
+  font-size: 11px;
+  font-weight: 550;
+  color: #64705f;
+}
+.stopwatch-laps th:first-child,
+.stopwatch-laps td:first-child {
+  text-align: left;
+}
 .timer-panel {
   background: #fff;
   border: 1px solid #e0e6dc;
@@ -2899,7 +2941,13 @@ h1 {
   padding: 24px;
   min-width: 0;
 }
+.timer-time .digit {
+  display: inline-block;
+  width: 0.68em;
+  text-align: center;
+}
 .timer-clock {
+  container-type: inline-size;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -2912,7 +2960,9 @@ h1 {
   border-color: #bacabd;
 }
 .timer-time {
-  font-size: clamp(52px, 9vw, 112px);
+  /* Leaves room for 1:00:00.00 at any panel width. */
+  font-size: clamp(36px, 17cqi, 112px);
+  white-space: nowrap;
   font-weight: 600;
   letter-spacing: -0.03em;
   line-height: 1.1;
@@ -3027,5 +3077,22 @@ h1 {
 @media (max-width: 540px) {
   .timer-panel {
     padding: 18px;
+  }
+}
+.nav-count {
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+}
+.sidebar-insight {
+  flex-shrink: 0;
+}
+@media (max-height: 780px) {
+  .sidebar-insight {
+    display: none;
+  }
+}
+@media (max-width: 540px) {
+  .sidebar.is-expanded .nav-item:last-child {
+    grid-column: 1 / -1;
   }
 }

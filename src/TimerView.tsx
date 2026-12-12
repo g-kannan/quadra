@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Pause, Play, RotateCcw, Volume2 } from "lucide-react";
+import Digits from "./Digits";
 import {
   describeDuration,
   formatTime,
@@ -69,7 +70,7 @@ export default function TimerView({ timer }: { timer: Timer }) {
           role="timer"
           aria-label={`${formatTime(remaining)} remaining`}
         >
-          {formatTime(remaining)}
+          <Digits value={formatTime(remaining)} />
         </div>
         <div
           className="timer-progress"
