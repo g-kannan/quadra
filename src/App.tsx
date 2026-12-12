@@ -29,6 +29,7 @@ import {
   ShieldCheck,
   Sparkles,
   Sun,
+  Timer as TimerIcon,
   Trash2,
   Upload,
   UserRound,
@@ -46,6 +47,9 @@ import {
 } from "./model";
 import type { Quadrant, Space, Task, View } from "./model";
 import CalendarView from "./CalendarView";
+import TimerView from "./TimerView";
+import { formatTime } from "./timer";
+import { useTimer } from "./useTimer";
 
 type Editor = { task?: Task; quadrant: Quadrant; due?: string };
 type Toast = { message: string; undo?: () => void };
@@ -60,6 +64,7 @@ const viewLabels = {
   calendar: "Calendar",
   all: "All tasks",
   completed: "Completed",
+  timer: "Timer",
 };
 
 function HeaderClock() {
@@ -528,6 +533,12 @@ export default function App() {
   const [dropTarget, setDropTarget] = useState<Quadrant | null>(null);
   const [importError, setImportError] = useState("");
   const [pendingImport, setPendingImport] = useState<Task[] | null>(null);
+  const timer = useTimer((message) => {
+    // The Timer page shows this itself. Elsewhere, never replace an Undo.
+    if (view !== "timer")
+      setToast((current) => (current?.undo ? current : { message }));
+  });
+  const timerActive = timer.status === "running" || timer.status === "paused";
   const searchRef = useRef<HTMLInputElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const undoRef = useRef<HTMLButtonElement>(null);
@@ -775,6 +786,27 @@ export default function App() {
               </span>
             </button>
           ))}
+          <button
+            className={`nav-item ${view === "timer" ? "active" : ""}`}
+            onClick={() => {
+              setView("timer");
+              setQuery("");
+              setSidebarExpanded(true);
+            }}
+            title={viewLabels.timer}
+            aria-label={
+              timerActive
+                ? `${viewLabels.timer} (${formatTime(timer.remaining)} left)`
+                : viewLabels.timer
+            }
+            aria-current={view === "timer" ? "page" : undefined}
+          >
+            <TimerIcon size={18} />
+            <span>{viewLabels.timer}</span>
+            {timerActive && (
+              <span className="nav-count">{formatTime(timer.remaining)}</span>
+            )}
+          </button>
         </nav>
         <div className="sidebar-insight">
           <div className="insight-icon">
@@ -829,7 +861,9 @@ export default function App() {
                   ? "Make room in your calendar."
                   : view === "all"
                     ? "A little clarity. All in one place."
-                    : "Look at you, making progress."}
+                    : view === "timer"
+                      ? "Give it your time."
+                      : "Look at you, making progress."}
             </h1>
             <p>
               {view === "matrix"
@@ -838,7 +872,9 @@ export default function App() {
                   ? "See what’s coming. Make a little space for what matters."
                   : view === "all"
                     ? "Everything on your mind, with a place and a purpose."
-                    : "Every small step counts. Here’s what you’ve made room for."}
+                    : view === "timer"
+                      ? "Set a length, and Quadra will sound when it’s time."
+                      : "Every small step counts. Here’s what you’ve made room for."}
             </p>
           </div>
           <div className="topbar-right">
@@ -899,277 +935,294 @@ export default function App() {
               <button onClick={exportBackup}>Export backup</button>
             </div>
           )}
-          <section className="summary-bar" aria-label="Workspace summary">
-            <div className="summary-context">
-              <span className="context-icon">
-                {space === "personal" ? (
-                  <UserRound size={17} />
-                ) : (
-                  <BriefcaseBusiness size={17} />
-                )}
-              </span>
-              <strong>
-                {space === "personal"
-                  ? "A little space for you"
-                  : "A little space for your best work"}
-              </strong>
-              <span className="context-badge">
-                {space === "personal" ? "Personal" : "Work"}
-              </span>
-            </div>
-            <div className="summary-stats">
-              <span>
-                <strong>{active.length}</strong> to do
-              </span>
-              <span className="stat-divider" />
-              <span>
-                <CircleCheck size={14} />
-                <strong>{completed.length}</strong> done
-              </span>
-              <div
-                className="progress-track"
-                role="progressbar"
-                aria-label="Tasks completed"
-                aria-valuenow={progress}
-                aria-valuemin={0}
-                aria-valuemax={100}
-              >
-                <span style={{ width: `${progress}%` }} />
-              </div>
-            </div>
-          </section>
-          <section className="board-toolbar" aria-label="Task controls">
-            <div className="view-title">
-              <h2>
-                {view === "matrix"
-                  ? "Your time matrix"
-                  : view === "calendar"
-                    ? "Your calendar"
-                    : view === "all"
-                      ? "Your tasks"
-                      : "Completed tasks"}
-              </h2>
-              <span>
-                {view === "matrix"
-                  ? "Four quadrants. One clearer day."
-                  : view === "calendar"
-                    ? "A little perspective on your month."
-                    : `${visible.length} ${visible.length === 1 ? "task" : "tasks"}${query ? " found" : ""}`}
-              </span>
-            </div>
-            <div className="toolbar-actions">
-              <div className="search-box">
-                <Search size={15} />
-                <input
-                  ref={searchRef}
-                  aria-label="Search tasks"
-                  placeholder="Find a task…"
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                />
-                {query ? (
-                  <button
-                    className="clear-search"
-                    onClick={() => setQuery("")}
-                    aria-label="Clear search"
-                  >
-                    <X size={14} />
-                  </button>
-                ) : (
-                  <kbd>/</kbd>
-                )}
-              </div>
-              <label className="sort-control">
-                <ArrowDownUp size={15} />
-                <span className="sr-only">Sort tasks</span>
-                <select
-                  value={sort}
-                  onChange={(e) => setSort(e.target.value)}
-                  aria-label="Sort tasks"
-                >
-                  <option value="manual">Added order</option>
-                  <option value="due">Due date</option>
-                  <option value="title">Task name</option>
-                </select>
-                <ChevronDown size={13} />
-              </label>
-            </div>
-          </section>
-          {view === "matrix" ? (
-            <>
-              <div className="matrix-axis">
-                <span>
-                  <span className="axis-dot" />
-                  Urgent
-                </span>
-                <span>
-                  <span className="axis-dot" />
-                  Not urgent
-                </span>
-              </div>
-              <div className="matrix-grid">
-                {quadrants.map((q) => {
-                  const Icon = quadrantIcons[q.id];
-                  const quadrantTasks = visible.filter(
-                    (task) => task.quadrant === q.id,
-                  );
-                  return (
-                    <section
-                      key={q.id}
-                      className={`quadrant ${q.id} ${dropTarget === q.id ? "drop-target" : ""}`}
-                      aria-label={q.title}
-                      onDragOver={(e) => {
-                        if (dragging) {
-                          e.preventDefault();
-                          e.dataTransfer.dropEffect = "move";
-                          setDropTarget(q.id);
-                        }
-                      }}
-                      onDragLeave={(e) => {
-                        if (!e.currentTarget.contains(e.relatedTarget as Node))
-                          setDropTarget(null);
-                      }}
-                      onDrop={(e) => {
-                        e.preventDefault();
-                        const id = e.dataTransfer.getData("text/plain");
-                        const task = tasks.find(
-                          (t) =>
-                            t.id === id && t.space === space && !t.completed,
-                        );
-                        if (task && dragging === id) move(task, q.id);
-                        setDragging(null);
-                        setDropTarget(null);
-                      }}
-                    >
-                      <header className="quadrant-heading">
-                        <div className="quadrant-icon">
-                          <Icon size={19} strokeWidth={1.7} />
-                        </div>
-                        <div className="quadrant-title">
-                          <h3>
-                            {q.title}
-                            <span className="task-count">
-                              {quadrantTasks.length}
-                            </span>
-                          </h3>
-                          <p>{q.subtitle}</p>
-                        </div>
-                        <span className="quadrant-number" aria-hidden="true">
-                          {q.number}
-                        </span>
-                      </header>
-                      <p className="quadrant-guidance">{q.guidance}</p>
-                      <div className="quadrant-tasks">
-                        {quadrantTasks.map((task) => (
-                          <TaskCard key={task.id} task={task} {...cardProps} />
-                        ))}
-                        {!quadrantTasks.length && (
-                          <div className="empty-quadrant">
-                            <Icon size={23} strokeWidth={1.3} />
-                            <span>
-                              {query
-                                ? "No matching tasks here."
-                                : "A little breathing room."}
-                            </span>
-                            <small>
-                              {query
-                                ? "Try another search."
-                                : "Add a task or drop one here."}
-                            </small>
-                          </div>
-                        )}
-                      </div>
-                      <button
-                        className="quadrant-add"
-                        onClick={() => newTask(q.id)}
-                      >
-                        <Plus size={15} />
-                        Add a task
-                      </button>
-                    </section>
-                  );
-                })}
-              </div>
-              <div className="board-footnote">
-                <span>
-                  <GripVertical size={14} />
-                  Use ↑ / ↓ to change priority, or drag between quadrants.
-                </span>
-                <button onClick={() => setHelp(true)}>
-                  How the matrix works
-                  <ArrowUpRight size={13} />
-                </button>
-              </div>
-            </>
-          ) : view === "calendar" ? (
-            <CalendarView
-              tasks={visible}
-              selectedDate={calendarDate}
-              selectDate={setCalendarDate}
-              edit={cardProps.edit}
-              add={(due) => newTask("schedule", due)}
-              query={query}
-              renderTask={(task) => (
-                <TaskCard
-                  key={task.id}
-                  task={task}
-                  {...cardProps}
-                  showQuadrant
-                />
-              )}
-            />
+          {view === "timer" ? (
+            <TimerView timer={timer} />
           ) : (
-            <div className="task-list">
-              {visible.map((task) => (
-                <TaskCard
-                  key={task.id}
-                  task={task}
-                  {...cardProps}
-                  showQuadrant
-                />
-              ))}
-              {!visible.length && (
-                <div className="list-empty">
-                  {view === "completed" ? (
-                    <CheckCheck size={36} strokeWidth={1.3} />
-                  ) : (
-                    <Search size={32} strokeWidth={1.3} />
-                  )}
-                  <h3>
-                    {query
-                      ? "Nothing by that name."
-                      : view === "completed"
-                        ? "Good things take one small step."
-                        : "A fresh start."}
-                  </h3>
-                  <p>
-                    {query
-                      ? "Try a different word or clear your search."
-                      : view === "completed"
-                        ? "Complete a task and it will find its home here."
-                        : "Add your first task and make a little room in your mind."}
-                  </p>
-                  {query ? (
-                    <button
-                      className="button secondary"
-                      onClick={() => setQuery("")}
-                    >
-                      Clear search
-                    </button>
-                  ) : (
-                    view !== "completed" && (
+            <>
+              <section className="summary-bar" aria-label="Workspace summary">
+                <div className="summary-context">
+                  <span className="context-icon">
+                    {space === "personal" ? (
+                      <UserRound size={17} />
+                    ) : (
+                      <BriefcaseBusiness size={17} />
+                    )}
+                  </span>
+                  <strong>
+                    {space === "personal"
+                      ? "A little space for you"
+                      : "A little space for your best work"}
+                  </strong>
+                  <span className="context-badge">
+                    {space === "personal" ? "Personal" : "Work"}
+                  </span>
+                </div>
+                <div className="summary-stats">
+                  <span>
+                    <strong>{active.length}</strong> to do
+                  </span>
+                  <span className="stat-divider" />
+                  <span>
+                    <CircleCheck size={14} />
+                    <strong>{completed.length}</strong> done
+                  </span>
+                  <div
+                    className="progress-track"
+                    role="progressbar"
+                    aria-label="Tasks completed"
+                    aria-valuenow={progress}
+                    aria-valuemin={0}
+                    aria-valuemax={100}
+                  >
+                    <span style={{ width: `${progress}%` }} />
+                  </div>
+                </div>
+              </section>
+              <section className="board-toolbar" aria-label="Task controls">
+                <div className="view-title">
+                  <h2>
+                    {view === "matrix"
+                      ? "Your time matrix"
+                      : view === "calendar"
+                        ? "Your calendar"
+                        : view === "all"
+                          ? "Your tasks"
+                          : "Completed tasks"}
+                  </h2>
+                  <span>
+                    {view === "matrix"
+                      ? "Four quadrants. One clearer day."
+                      : view === "calendar"
+                        ? "A little perspective on your month."
+                        : `${visible.length} ${visible.length === 1 ? "task" : "tasks"}${query ? " found" : ""}`}
+                  </span>
+                </div>
+                <div className="toolbar-actions">
+                  <div className="search-box">
+                    <Search size={15} />
+                    <input
+                      ref={searchRef}
+                      aria-label="Search tasks"
+                      placeholder="Find a task…"
+                      value={query}
+                      onChange={(e) => setQuery(e.target.value)}
+                    />
+                    {query ? (
                       <button
-                        className="button primary"
-                        onClick={() => newTask()}
+                        className="clear-search"
+                        onClick={() => setQuery("")}
+                        aria-label="Clear search"
                       >
-                        <Plus size={16} />
-                        Add a task
+                        <X size={14} />
                       </button>
-                    )
+                    ) : (
+                      <kbd>/</kbd>
+                    )}
+                  </div>
+                  <label className="sort-control">
+                    <ArrowDownUp size={15} />
+                    <span className="sr-only">Sort tasks</span>
+                    <select
+                      value={sort}
+                      onChange={(e) => setSort(e.target.value)}
+                      aria-label="Sort tasks"
+                    >
+                      <option value="manual">Added order</option>
+                      <option value="due">Due date</option>
+                      <option value="title">Task name</option>
+                    </select>
+                    <ChevronDown size={13} />
+                  </label>
+                </div>
+              </section>
+              {view === "matrix" ? (
+                <>
+                  <div className="matrix-axis">
+                    <span>
+                      <span className="axis-dot" />
+                      Urgent
+                    </span>
+                    <span>
+                      <span className="axis-dot" />
+                      Not urgent
+                    </span>
+                  </div>
+                  <div className="matrix-grid">
+                    {quadrants.map((q) => {
+                      const Icon = quadrantIcons[q.id];
+                      const quadrantTasks = visible.filter(
+                        (task) => task.quadrant === q.id,
+                      );
+                      return (
+                        <section
+                          key={q.id}
+                          className={`quadrant ${q.id} ${dropTarget === q.id ? "drop-target" : ""}`}
+                          aria-label={q.title}
+                          onDragOver={(e) => {
+                            if (dragging) {
+                              e.preventDefault();
+                              e.dataTransfer.dropEffect = "move";
+                              setDropTarget(q.id);
+                            }
+                          }}
+                          onDragLeave={(e) => {
+                            if (
+                              !e.currentTarget.contains(e.relatedTarget as Node)
+                            )
+                              setDropTarget(null);
+                          }}
+                          onDrop={(e) => {
+                            e.preventDefault();
+                            const id = e.dataTransfer.getData("text/plain");
+                            const task = tasks.find(
+                              (t) =>
+                                t.id === id &&
+                                t.space === space &&
+                                !t.completed,
+                            );
+                            if (task && dragging === id) move(task, q.id);
+                            setDragging(null);
+                            setDropTarget(null);
+                          }}
+                        >
+                          <header className="quadrant-heading">
+                            <div className="quadrant-icon">
+                              <Icon size={19} strokeWidth={1.7} />
+                            </div>
+                            <div className="quadrant-title">
+                              <h3>
+                                {q.title}
+                                <span className="task-count">
+                                  {quadrantTasks.length}
+                                </span>
+                              </h3>
+                              <p>{q.subtitle}</p>
+                            </div>
+                            <span
+                              className="quadrant-number"
+                              aria-hidden="true"
+                            >
+                              {q.number}
+                            </span>
+                          </header>
+                          <p className="quadrant-guidance">{q.guidance}</p>
+                          <div className="quadrant-tasks">
+                            {quadrantTasks.map((task) => (
+                              <TaskCard
+                                key={task.id}
+                                task={task}
+                                {...cardProps}
+                              />
+                            ))}
+                            {!quadrantTasks.length && (
+                              <div className="empty-quadrant">
+                                <Icon size={23} strokeWidth={1.3} />
+                                <span>
+                                  {query
+                                    ? "No matching tasks here."
+                                    : "A little breathing room."}
+                                </span>
+                                <small>
+                                  {query
+                                    ? "Try another search."
+                                    : "Add a task or drop one here."}
+                                </small>
+                              </div>
+                            )}
+                          </div>
+                          <button
+                            className="quadrant-add"
+                            onClick={() => newTask(q.id)}
+                          >
+                            <Plus size={15} />
+                            Add a task
+                          </button>
+                        </section>
+                      );
+                    })}
+                  </div>
+                  <div className="board-footnote">
+                    <span>
+                      <GripVertical size={14} />
+                      Use ↑ / ↓ to change priority, or drag between quadrants.
+                    </span>
+                    <button onClick={() => setHelp(true)}>
+                      How the matrix works
+                      <ArrowUpRight size={13} />
+                    </button>
+                  </div>
+                </>
+              ) : view === "calendar" ? (
+                <CalendarView
+                  tasks={visible}
+                  selectedDate={calendarDate}
+                  selectDate={setCalendarDate}
+                  edit={cardProps.edit}
+                  add={(due) => newTask("schedule", due)}
+                  query={query}
+                  renderTask={(task) => (
+                    <TaskCard
+                      key={task.id}
+                      task={task}
+                      {...cardProps}
+                      showQuadrant
+                    />
+                  )}
+                />
+              ) : (
+                <div className="task-list">
+                  {visible.map((task) => (
+                    <TaskCard
+                      key={task.id}
+                      task={task}
+                      {...cardProps}
+                      showQuadrant
+                    />
+                  ))}
+                  {!visible.length && (
+                    <div className="list-empty">
+                      {view === "completed" ? (
+                        <CheckCheck size={36} strokeWidth={1.3} />
+                      ) : (
+                        <Search size={32} strokeWidth={1.3} />
+                      )}
+                      <h3>
+                        {query
+                          ? "Nothing by that name."
+                          : view === "completed"
+                            ? "Good things take one small step."
+                            : "A fresh start."}
+                      </h3>
+                      <p>
+                        {query
+                          ? "Try a different word or clear your search."
+                          : view === "completed"
+                            ? "Complete a task and it will find its home here."
+                            : "Add your first task and make a little room in your mind."}
+                      </p>
+                      {query ? (
+                        <button
+                          className="button secondary"
+                          onClick={() => setQuery("")}
+                        >
+                          Clear search
+                        </button>
+                      ) : (
+                        view !== "completed" && (
+                          <button
+                            className="button primary"
+                            onClick={() => newTask()}
+                          >
+                            <Plus size={16} />
+                            Add a task
+                          </button>
+                        )
+                      )}
+                    </div>
                   )}
                 </div>
               )}
-            </div>
+            </>
           )}
           <footer className="main-footer">
             <span className="little-logo">

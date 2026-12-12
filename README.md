@@ -7,12 +7,13 @@ Time management, made simple and private. A responsive Eisenhower matrix for you
 - Keep separate **Personal** and **Work** spaces. **Work** opens by default, including after reloading. Change a task’s space in its editor.
 - Open **Calendar** for a month view of active tasks by due date. Pick a day to see its agenda, then add or edit tasks there. Calendar creation fills the selected date and starts in Schedule. Use the arrows to change months or Today to return to the current day. Tasks without dates appear below the calendar; edit one to schedule it. On phones, date counts and colored dots summarize the month, with full tasks in the day agenda.
 - Navigate calendar days with arrow keys; Home/End jump to the start/end of the week and Page Up/Down change months. The calendar shares the matrix’s tasks, local storage, completion, search, and Personal/Work separation.
+- Open **Timer** to sound an alert after the minutes and seconds you set (1 second to 24 hours). Turn on **Repeat** to sound at that interval until you stop it. Choose a sound and volume, and use **Test sound** to check them. The timer keeps running while you use other pages or browser tabs; keep Quadra open, since closing or reloading it stops the timer.
 - Add tasks with notes and optional due dates; search titles and notes or sort by date/name.
 - Complete tasks, review completed tasks, reopen them, and undo completion or deletion.
 - Export and restore both spaces from **Workspace settings** (the profile icon). Restoring asks before replacing existing tasks.
 - Keyboard shortcuts: **N** to add, **/** to search, **Esc** to close dialogs. All task actions are also available by keyboard and touch.
 
-A few editable example tasks are included on the first visit. **Delegate** is a planning category; it does not send or assign tasks to someone else. Due dates are organizational labels, not reminders or notifications.
+A few editable example tasks are included on the first visit. **Delegate** is a planning category; it does not send or assign tasks to someone else. Due dates are organizational labels, not reminders or notifications; use Timer for a sound alert.
 
 ## Develop
 
@@ -55,6 +56,8 @@ PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH=/usr/bin/chromium npm test
 Playwright starts a development server automatically if needed. Tests use isolated browser storage and do not change your actual tasks.
 
 ## Data and privacy
+
+Timer length, repeat, sound, and volume are remembered separately under `quadra.timer.v1`, shared by both spaces, and are not part of backups.
 
 Tasks are stored as a versioned JSON document in this browser’s `localStorage` under `quadra.tasks.v1`. Both spaces are included in exports. No task content is sent to a server. There is no account, cloud synchronization, or cross-device storage.
 

@@ -2887,3 +2887,145 @@ h1 {
     margin: 4px 0 0;
   }
 }
+.timer-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 340px;
+  gap: 16px;
+}
+.timer-panel {
+  background: #fff;
+  border: 1px solid #e0e6dc;
+  border-radius: 8px;
+  padding: 24px;
+  min-width: 0;
+}
+.timer-clock {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  min-height: 380px;
+}
+.timer-clock.done {
+  background: #edf3ee;
+  border-color: #bacabd;
+}
+.timer-time {
+  font-size: clamp(52px, 9vw, 112px);
+  font-weight: 600;
+  letter-spacing: -0.03em;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+  color: #26372e;
+}
+.timer-progress {
+  width: min(320px, 100%);
+  height: 6px;
+  margin: 20px 0;
+  border-radius: 3px;
+  background: #e7ece5;
+  overflow: hidden;
+}
+.timer-progress span {
+  display: block;
+  height: 100%;
+  background: #547f6f;
+}
+.timer-status {
+  font-size: 15px;
+  font-weight: 550;
+  color: #3d4b40;
+}
+.timer-alerts {
+  font-size: 12px;
+  color: #64705f;
+  margin-top: 4px;
+}
+.timer-actions {
+  display: flex;
+  gap: 10px;
+  margin-top: 20px;
+}
+.timer-actions .button {
+  min-width: 112px;
+}
+.timer-duration {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+.timer-panel input[type="number"] {
+  font-size: 18px;
+  line-height: 24px;
+  font-variant-numeric: tabular-nums;
+}
+.timer-panel input[aria-invalid="true"] {
+  border-color: #a5483d;
+}
+.timer-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 12px;
+}
+.timer-presets button {
+  border: 1px solid #e0e6dc;
+  border-radius: 5px;
+  padding: 6px 9px;
+  font-size: 11px;
+  color: #52674c;
+}
+.timer-presets button:not(:disabled):hover,
+.timer-presets button.selected {
+  background: #edf3e9;
+  border-color: #bacabd;
+}
+.timer-hint,
+.timer-error {
+  font-size: 11px;
+  line-height: 1.5;
+  color: #64705f;
+  margin-top: 10px;
+}
+.timer-error {
+  color: #a5483d;
+}
+.task-form .timer-repeat {
+  flex-direction: row;
+  align-items: flex-start;
+  gap: 10px;
+  cursor: pointer;
+}
+.timer-repeat small {
+  display: block;
+  font-size: 11px;
+  font-weight: 400;
+  color: #64705f;
+  margin-top: 3px;
+}
+.task-form .timer-repeat input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  flex-shrink: 0;
+  accent-color: #2d493b;
+}
+.task-form input[type="range"] {
+  padding: 0;
+  border: 0;
+  accent-color: #2d493b;
+}
+@media (max-width: 950px) {
+  .timer-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .timer-clock {
+    min-height: 300px;
+  }
+}
+@media (max-width: 540px) {
+  .timer-panel {
+    padding: 18px;
+  }
+}
