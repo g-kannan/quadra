@@ -3096,3 +3096,26 @@ h1 {
     grid-column: 1 / -1;
   }
 }
+.timer-list {
+  display: grid;
+  gap: 24px;
+}
+.timer-add {
+  margin-top: 16px;
+}
+.timer-panel > .button {
+  margin-top: 12px;
+}
+.timer-add,
+.timer-panel .button.secondary {
+  color: #4f5c52;
+}
+.timer-phase {
+  margin: 0 0 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #2d493b;
+}
+.phase-break .timer-phase {
+  color: #4f5c52;
+}

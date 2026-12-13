@@ -2,115 +2,189 @@ import { useEffect, useRef, useState } from "react";
 import { playSound, stopSound, unlockSound } from "./sound";
 import {
   describeDuration,
+  MAX_TIMERS,
+  newTimerId,
   nextDeadline,
-  parseTimerSettings,
+  parseTimers,
   TIMER_STORAGE_KEY,
+  TIMERS_STORAGE_KEY,
 } from "./timer";
-import type { TimerSettings } from "./timer";
+import type { TimerItem, TimerSettings } from "./timer";
 
 export type TimerStatus = "idle" | "running" | "paused" | "done";
+export type TimerRun = {
+  status: TimerStatus;
+  remaining: number;
+  alerts: number;
+};
 
-function loadSettings(): TimerSettings {
+function loadTimers(): TimerItem[] {
   try {
-    return parseTimerSettings(localStorage.getItem(TIMER_STORAGE_KEY));
+    return parseTimers(
+      localStorage.getItem(TIMERS_STORAGE_KEY),
+      localStorage.getItem(TIMER_STORAGE_KEY),
+    );
   } catch {
-    return parseTimerSettings(null);
+    return parseTimers(null, null);
   }
 }
 
-// Lives in App so the timer keeps running while other pages are open.
-export function useTimer(onDone: (message: string) => void) {
-  const [settings, setSettings] = useState(loadSettings);
-  const [status, setStatus] = useState<TimerStatus>("idle");
-  const [remaining, setRemaining] = useState(settings.duration);
-  const [alerts, setAlerts] = useState(0);
-  const [soundBlocked, setSoundBlocked] = useState(false);
-  const deadline = useRef(0);
-  const pausedWith = useRef(0);
-  const latest = useRef({ settings, onDone });
-  latest.current = { settings, onDone };
+const idleRun = (settings: TimerSettings): TimerRun => ({
+  status: "idle",
+  remaining: settings.duration,
+  alerts: 0,
+});
 
-  function updateSettings(change: Partial<TimerSettings>) {
-    const next = { ...settings, ...change };
-    setSettings(next);
-    if (change.duration !== undefined) {
-      setRemaining(change.duration);
-      setStatus("idle");
-    }
+// Lives in App so the timers keep running while other pages are open.
+export function useTimers(onDone: (message: string) => void) {
+  const [items, setItems] = useState(loadTimers);
+  const [runs, setRuns] = useState<Record<string, TimerRun>>(() =>
+    Object.fromEntries(items.map((item) => [item.id, idleRun(item.settings)])),
+  );
+  const [soundBlocked, setSoundBlocked] = useState(false);
+  const runsRef = useRef(runs);
+  const deadlines = useRef<Record<string, number>>({});
+  const pausedWith = useRef<Record<string, number>>({});
+  const latest = useRef({ items, onDone });
+  latest.current = { items, onDone };
+
+  function patch(id: string, change: Partial<TimerRun>) {
+    const run = runsRef.current[id];
+    if (!run) return;
+    runsRef.current = { ...runsRef.current, [id]: { ...run, ...change } };
+    setRuns(runsRef.current);
+  }
+
+  function save(next: TimerItem[]) {
+    setItems(next);
     try {
-      localStorage.setItem(TIMER_STORAGE_KEY, JSON.stringify(next));
+      localStorage.setItem(TIMERS_STORAGE_KEY, JSON.stringify(next));
     } catch {
-      // The timer still works; its preferences just won't be remembered.
+      // The timers still work; they just won't be remembered.
     }
   }
 
-  async function play(times = 1) {
-    const { sound, volume } = latest.current.settings;
+  async function play(id: string, times = 1) {
+    const item = latest.current.items.find((i) => i.id === id);
+    if (!item) return;
+    const { sound, volume } = item.settings;
     setSoundBlocked(!(await playSound(sound, volume, times)));
   }
 
+  const anyRunning = items.some((item) => runs[item.id]?.status === "running");
   useEffect(() => {
-    if (status !== "running") return;
+    if (!anyRunning) return;
     function tick() {
       const now = Date.now();
-      const { duration, repeat } = latest.current.settings;
-      if (now >= deadline.current) {
-        setAlerts((count) => count + 1);
-        if (!repeat) {
-          ticker.terminate();
-          setRemaining(0);
-          setStatus("done");
-          void play(3);
-          latest.current.onDone(
-            `Time’s up. Your ${describeDuration(duration)} timer is done.`,
+      for (const item of latest.current.items) {
+        const run = runsRef.current[item.id];
+        if (run?.status !== "running") continue;
+        const { duration, repeat } = item.settings;
+        if (now >= deadlines.current[item.id]) {
+          const alerts = run.alerts + 1;
+          if (!repeat) {
+            patch(item.id, { remaining: 0, status: "done", alerts });
+            void play(item.id, 3);
+            const name = item.name.trim();
+            latest.current.onDone(
+              name
+                ? `Time’s up. “${name}” (${describeDuration(duration)}) is done.`
+                : `Time’s up. Your ${describeDuration(duration)} timer is done.`,
+            );
+            continue;
+          }
+          patch(item.id, { alerts });
+          void play(item.id);
+          deadlines.current[item.id] = nextDeadline(
+            deadlines.current[item.id],
+            duration * 1000,
+            now,
           );
-          return;
         }
-        void play();
-        deadline.current = nextDeadline(deadline.current, duration * 1000, now);
+        patch(item.id, {
+          remaining: Math.ceil((deadlines.current[item.id] - now) / 1000),
+        });
       }
-      setRemaining(Math.ceil((deadline.current - now) / 1000));
     }
     const ticker = new Worker(new URL("./ticker.ts", import.meta.url), {
       type: "module",
     });
     ticker.onmessage = tick;
     return () => ticker.terminate();
-  }, [status]);
+  }, [anyRunning]);
 
-  function run(milliseconds: number) {
+  function run(id: string, milliseconds: number) {
     stopSound();
     void unlockSound().then((ready) => setSoundBlocked(!ready));
-    deadline.current = Date.now() + milliseconds;
-    setRemaining(Math.ceil(milliseconds / 1000));
-    setStatus("running");
+    deadlines.current[id] = Date.now() + milliseconds;
+    patch(id, {
+      remaining: Math.ceil(milliseconds / 1000),
+      status: "running",
+    });
+  }
+
+  function find(id: string) {
+    return items.find((item) => item.id === id)!;
   }
 
   return {
-    settings,
-    updateSettings,
-    status,
-    remaining,
-    alerts,
+    items,
+    runs,
     soundBlocked,
-    preview: () => void play(),
-    start() {
-      setAlerts(0);
-      run(settings.duration * 1000);
+    canAdd: items.length < MAX_TIMERS,
+    add() {
+      if (items.length >= MAX_TIMERS) return;
+      const item: TimerItem = {
+        id: newTimerId(),
+        name: "",
+        settings: { ...items[items.length - 1].settings, repeat: false },
+      };
+      runsRef.current = { ...runsRef.current, [item.id]: idleRun(item.settings) };
+      setRuns(runsRef.current);
+      save([...items, item]);
     },
-    pause() {
-      pausedWith.current = Math.max(1, deadline.current - Date.now());
+    remove(id: string) {
+      if (items.length < 2) return;
       stopSound();
-      setStatus("paused");
+      const { [id]: _gone, ...rest } = runsRef.current;
+      runsRef.current = rest;
+      setRuns(rest);
+      save(items.filter((item) => item.id !== id));
     },
-    resume: () => run(pausedWith.current),
-    reset() {
+    rename(id: string, name: string) {
+      save(items.map((item) => (item.id === id ? { ...item, name } : item)));
+    },
+    updateSettings(id: string, change: Partial<TimerSettings>) {
+      save(
+        items.map((item) =>
+          item.id === id
+            ? { ...item, settings: { ...item.settings, ...change } }
+            : item,
+        ),
+      );
+      if (change.duration !== undefined)
+        patch(id, { remaining: change.duration, status: "idle" });
+    },
+    preview: (id: string) => void play(id),
+    start(id: string) {
+      patch(id, { alerts: 0 });
+      run(id, find(id).settings.duration * 1000);
+    },
+    pause(id: string) {
+      pausedWith.current[id] = Math.max(1, deadlines.current[id] - Date.now());
       stopSound();
-      setAlerts(0);
-      setRemaining(settings.duration);
-      setStatus("idle");
+      patch(id, { status: "paused" });
+    },
+    resume: (id: string) => run(id, pausedWith.current[id]),
+    reset(id: string) {
+      stopSound();
+      patch(id, {
+        alerts: 0,
+        remaining: find(id).settings.duration,
+        status: "idle",
+      });
     },
   };
 }
 
-export type Timer = ReturnType<typeof useTimer>;
+export type Timers = ReturnType<typeof useTimers>;

@@ -223,6 +223,56 @@ test("timer and stopwatch are accessible and fit a narrow phone", async ({
   }
 });
 
+test("several named timers run independently and survive a reload", async ({
+  page,
+}) => {
+  await page.getByLabel("Name").fill("Deep work");
+  await setLength(page, "25", "0");
+  await page.getByRole("button", { name: "Add timer" }).click();
+  await page.getByLabel("Name").nth(1).fill("Break");
+  await page.getByLabel("Minutes").nth(1).fill("0");
+  await page.getByLabel("Seconds").nth(1).fill("1");
+  await page.getByLabel("Seconds").nth(1).blur();
+  await page.getByRole("button", { name: "Start", exact: true }).nth(1).click();
+  await expect(page.getByText("Time’s up", { exact: true })).toBeVisible();
+  // The first timer is untouched.
+  await expect(page.getByRole("timer").first()).toHaveText("25:00");
+  await page.reload();
+  await page
+    .getByRole("button", { name: "Timer & stopwatch", exact: true })
+    .click();
+  await expect(page.getByLabel("Name").first()).toHaveValue("Deep work");
+  await expect(page.getByLabel("Name").nth(1)).toHaveValue("Break");
+  await page.getByRole("button", { name: "Remove timer" }).nth(1).click();
+  await expect(page.getByLabel("Name")).toHaveCount(1);
+  const results = await new AxeBuilder({ page })
+    .withTags(["wcag2a", "wcag2aa", "wcag21aa"])
+    .analyze();
+  expect(results.violations).toEqual([]);
+});
+
+test("deep work alternates focus and break by itself", async ({ page }) => {
+  await page.clock.install({ time: new Date("2026-10-21T12:00:00") });
+  await page.getByRole("button", { name: "Deep work", exact: true }).click();
+  const time = page.getByRole("timer");
+  await expect(time).toHaveText("25:00");
+  await page.getByRole("button", { name: "Start", exact: true }).click();
+  await page.clock.fastForward("25:01");
+  await expect(page.getByText("Break", { exact: true })).toBeVisible();
+  await expect(page.getByText("1 session completed")).toBeVisible();
+  await expect(time).toHaveText(/^0[45]:/);
+  expect((await tones(page)).length).toBe(4);
+  await page.clock.fastForward("05:01");
+  await expect(page.getByText("Deep work", { exact: true }).first()).toBeVisible();
+  await expect(time).toHaveText(/^2[45]:/);
+  await page.getByRole("button", { name: "Reset" }).click();
+  await expect(time).toHaveText("25:00");
+  const results = await new AxeBuilder({ page })
+    .withTags(["wcag2a", "wcag2aa", "wcag21aa"])
+    .analyze();
+  expect(results.violations).toEqual([]);
+});
+
 test("timer helpers format, recover bad settings, and skip missed intervals", () => {
   expect(formatTime(65)).toBe("01:05");
   expect(formatTime(86400)).toBe("24:00:00");
