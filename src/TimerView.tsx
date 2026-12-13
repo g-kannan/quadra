@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Pause, Play, RotateCcw, Volume2 } from "lucide-react";
+import { Pause, Play, Plus, RotateCcw, Trash2, Volume2 } from "lucide-react";
 import Digits from "./Digits";
 import {
   describeDuration,
@@ -7,10 +7,11 @@ import {
   MAX_DURATION,
   MIN_VOLUME,
   sounds,
+  timerLabel,
   validDuration,
 } from "./timer";
-import type { SoundId } from "./timer";
-import type { Timer } from "./useTimer";
+import type { SoundId, TimerItem } from "./timer";
+import type { Timers } from "./useTimer";
 
 const presets = [30, 60, 5 * 60, 10 * 60, 25 * 60];
 
@@ -29,8 +30,46 @@ function readDuration(fields: { minutes: string; seconds: string }) {
   return minutes >= 0 && seconds >= 0 && validDuration(total) ? total : 0;
 }
 
-export default function TimerView({ timer }: { timer: Timer }) {
-  const { settings, updateSettings, status, remaining, alerts } = timer;
+export default function TimerView({ timers }: { timers: Timers }) {
+  const { items } = timers;
+  return (
+    <>
+      <div className="timer-list">
+        {items.map((item, index) => (
+          <TimerCard
+            key={item.id}
+            item={item}
+            label={timerLabel(item, index, items.length)}
+            timers={timers}
+            removable={items.length > 1}
+          />
+        ))}
+      </div>
+      {timers.canAdd && (
+        <button className="button secondary timer-add" onClick={timers.add}>
+          <Plus size={16} />
+          Add timer
+        </button>
+      )}
+    </>
+  );
+}
+
+function TimerCard({
+  item,
+  label,
+  timers,
+  removable,
+}: {
+  item: TimerItem;
+  label: string;
+  timers: Timers;
+  removable: boolean;
+}) {
+  const { id, settings } = item;
+  const { status, remaining, alerts } = timers.runs[id];
+  const updateSettings = (change: Partial<typeof settings>) =>
+    timers.updateSettings(id, change);
   const [fields, setFields] = useState(() => splitDuration(settings.duration));
   const duration = readDuration(fields);
   const valid = duration > 0;
@@ -63,7 +102,7 @@ export default function TimerView({ timer }: { timer: Timer }) {
     <div className="timer-layout">
       <section
         className={`timer-panel timer-clock ${status}`}
-        aria-label="Timer"
+        aria-label={label}
       >
         <div
           className="timer-time"
@@ -96,7 +135,7 @@ export default function TimerView({ timer }: { timer: Timer }) {
         </p>
         <div className="timer-actions">
           {status === "running" ? (
-            <button className="button primary" onClick={timer.pause}>
+            <button className="button primary" onClick={() => timers.pause(id)}>
               <Pause size={16} />
               Pause
             </button>
@@ -104,7 +143,9 @@ export default function TimerView({ timer }: { timer: Timer }) {
             <button
               className="button primary"
               disabled={!valid}
-              onClick={status === "paused" ? timer.resume : timer.start}
+              onClick={() =>
+                status === "paused" ? timers.resume(id) : timers.start(id)
+              }
             >
               <Play size={16} />
               {status === "paused"
@@ -117,20 +158,30 @@ export default function TimerView({ timer }: { timer: Timer }) {
           <button
             className="button secondary"
             disabled={status === "idle"}
-            onClick={timer.reset}
+            onClick={() => timers.reset(id)}
           >
             <RotateCcw size={15} />
             Reset
           </button>
         </div>
-        {timer.soundBlocked && (
+        {timers.soundBlocked && (
           <p className="timer-error" role="alert">
             This browser is blocking sound. Allow audio for this site, then
             choose Test sound.
           </p>
         )}
       </section>
-      <section className="timer-panel task-form" aria-label="Timer settings">
+      <section className="timer-panel task-form" aria-label={`${label} settings`}>
+        <label>
+          Name
+          <input
+            type="text"
+            maxLength={40}
+            placeholder="e.g. Deep work, Break"
+            value={item.name}
+            onChange={(e) => timers.rename(id, e.target.value)}
+          />
+        </label>
         <fieldset disabled={active}>
           <legend>Sound an alert after</legend>
           <div className="timer-duration">
@@ -145,7 +196,7 @@ export default function TimerView({ timer }: { timer: Timer }) {
                 onChange={(e) => changeField({ minutes: e.target.value })}
                 onBlur={tidyFields}
                 aria-invalid={!valid}
-                aria-describedby="timer-duration-hint"
+                aria-describedby={`timer-duration-hint-${id}`}
               />
             </label>
             <label>
@@ -158,7 +209,7 @@ export default function TimerView({ timer }: { timer: Timer }) {
                 onChange={(e) => changeField({ seconds: e.target.value })}
                 onBlur={tidyFields}
                 aria-invalid={!valid}
-                aria-describedby="timer-duration-hint"
+                aria-describedby={`timer-duration-hint-${id}`}
               />
             </label>
           </div>
@@ -179,7 +230,7 @@ export default function TimerView({ timer }: { timer: Timer }) {
             ))}
           </div>
           <p
-            id="timer-duration-hint"
+            id={`timer-duration-hint-${id}`}
             className={valid ? "timer-hint" : "timer-error"}
           >
             {!valid
@@ -228,10 +279,19 @@ export default function TimerView({ timer }: { timer: Timer }) {
             onChange={(e) => updateSettings({ volume: Number(e.target.value) })}
           />
         </label>
-        <button className="button secondary" onClick={timer.preview}>
+        <button className="button secondary" onClick={() => timers.preview(id)}>
           <Volume2 size={16} />
           Test sound
         </button>
+        {removable && (
+          <button
+            className="button secondary"
+            onClick={() => timers.remove(id)}
+          >
+            <Trash2 size={15} />
+            Remove timer
+          </button>
+        )}
       </section>
     </div>
   );

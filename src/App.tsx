@@ -52,7 +52,9 @@ import TimerView from "./TimerView";
 import { formatTime } from "./timer";
 import { useElapsed, useStopwatch } from "./useStopwatch";
 import type { Stopwatch } from "./useStopwatch";
-import { useTimer } from "./useTimer";
+import { useTimers } from "./useTimer";
+import DeepWorkView from "./DeepWorkView";
+import { useDeepWork } from "./useDeepWork";
 
 type Editor = { task?: Task; quadrant: Quadrant; due?: string };
 type Toast = { message: string; undo?: () => void };
@@ -543,14 +545,31 @@ export default function App() {
   const [dropTarget, setDropTarget] = useState<Quadrant | null>(null);
   const [importError, setImportError] = useState("");
   const [pendingImport, setPendingImport] = useState<Task[] | null>(null);
-  const [clock, setClock] = useState<"timer" | "stopwatch">("timer");
+  const [clock, setClock] = useState<"timer" | "deepwork" | "stopwatch">("timer");
   const stopwatch = useStopwatch();
-  const timer = useTimer((message) => {
+  const timers = useTimers((message) => {
     // The timer shows this itself. Elsewhere, never replace an Undo.
     if (view !== "timer" || clock !== "timer")
       setToast((current) => (current?.undo ? current : { message }));
   });
-  const timerActive = timer.status === "running" || timer.status === "paused";
+  const deepWork = useDeepWork((message) => {
+    if (view !== "timer" || clock !== "deepwork")
+      setToast((current) => (current?.undo ? current : { message }));
+  });
+  // The nav shows the running timer that will finish first.
+  const activeTimers = timers.items.flatMap((item) => {
+    const run = timers.runs[item.id];
+    return run && (run.status === "running" || run.status === "paused")
+      ? [run]
+      : [];
+  });
+  const deepActive = deepWork.status !== "idle";
+  const counts = [
+    ...activeTimers.map((run) => run.remaining),
+    ...(deepActive ? [deepWork.remaining] : []),
+  ];
+  const timerActive = counts.length > 0;
+  const nextRemaining = Math.min(...counts);
   const searchRef = useRef<HTMLInputElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const undoRef = useRef<HTMLButtonElement>(null);
@@ -808,7 +827,7 @@ export default function App() {
             title={viewLabels.timer}
             aria-label={
               timerActive
-                ? `${viewLabels.timer} (${formatTime(timer.remaining)} left)`
+                ? `${viewLabels.timer} (${formatTime(nextRemaining)} left)`
                 : stopwatch.running
                   ? `${viewLabels.timer} (stopwatch running)`
                   : viewLabels.timer
@@ -818,7 +837,7 @@ export default function App() {
             <TimerIcon size={18} />
             <span>{viewLabels.timer}</span>
             {timerActive ? (
-              <span className="nav-count">{formatTime(timer.remaining)}</span>
+              <span className="nav-count">{formatTime(nextRemaining)}</span>
             ) : (
               stopwatch.started && <StopwatchCount stopwatch={stopwatch} />
             )}
@@ -956,21 +975,27 @@ export default function App() {
               <div
                 className="space-switch clock-switch"
                 role="group"
-                aria-label="Choose timer or stopwatch"
+                aria-label="Choose timer, deep work or stopwatch"
               >
-                {(["timer", "stopwatch"] as const).map((option) => (
+                {(["timer", "deepwork", "stopwatch"] as const).map((option) => (
                   <button
                     key={option}
                     className={clock === option ? "selected" : ""}
                     aria-pressed={clock === option}
                     onClick={() => setClock(option)}
                   >
-                    {option === "timer" ? "Timer" : "Stopwatch"}
+                    {option === "timer"
+                      ? "Timer"
+                      : option === "deepwork"
+                        ? "Deep work"
+                        : "Stopwatch"}
                   </button>
                 ))}
               </div>
               {clock === "timer" ? (
-                <TimerView timer={timer} />
+                <TimerView timers={timers} />
+              ) : clock === "deepwork" ? (
+                <DeepWorkView deepWork={deepWork} />
               ) : (
                 <StopwatchView stopwatch={stopwatch} />
               )}

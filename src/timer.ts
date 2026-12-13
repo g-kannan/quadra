@@ -82,3 +82,46 @@ export function nextDeadline(
   if (now < deadline) return deadline;
   return deadline + (Math.floor((now - deadline) / interval) + 1) * interval;
 }
+
+export type TimerItem = { id: string; name: string; settings: TimerSettings };
+
+export const TIMERS_STORAGE_KEY = "quadra.timers.v2";
+export const MAX_TIMERS = 8;
+
+export function newTimerId(): string {
+  return Math.random().toString(36).slice(2, 10);
+}
+
+// Reads the saved list of timers, or carries over the single timer that older
+// versions saved. There is always at least one.
+export function parseTimers(
+  raw: string | null,
+  legacy: string | null,
+): TimerItem[] {
+  let saved: unknown = null;
+  try {
+    saved = JSON.parse(raw ?? "null");
+  } catch {
+    // Unreadable timers fall back to the defaults.
+  }
+  const items: TimerItem[] = [];
+  if (Array.isArray(saved)) {
+    for (const entry of saved.slice(0, MAX_TIMERS)) {
+      if (!entry || typeof entry !== "object") continue;
+      const { id, name, settings } = entry as Partial<TimerItem>;
+      items.push({
+        id: typeof id === "string" && id && !items.some((i) => i.id === id)
+          ? id
+          : newTimerId(),
+        name: typeof name === "string" ? name.slice(0, 40) : "",
+        settings: parseTimerSettings(JSON.stringify(settings ?? null)),
+      });
+    }
+  }
+  if (items.length) return items;
+  return [{ id: newTimerId(), name: "", settings: parseTimerSettings(legacy) }];
+}
+
+export function timerLabel(item: TimerItem, index: number, count: number) {
+  return item.name.trim() || (count > 1 ? `Timer ${index + 1}` : "Timer");
+}
